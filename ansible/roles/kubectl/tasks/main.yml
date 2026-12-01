@@ -22,7 +22,7 @@
 
 - name: Set effective kubectl version
   ansible.builtin.set_fact:
-    kubectl_version_effective: "{{ kubectl_version | length > 0 | ternary(kubectl_version, kubectl_stable.content | trim) }}"
+    kubectl_version_effective: "{{ kubectl_version if kubectl_version | length > 0 else (kubectl_stable.content | trim) }}"
   when: not kubectl_bin.stat.exists
 
 - name: Download kubectl sha256
