@@ -1,0 +1,50 @@
+# AWS Session Manager plugin role
+#
+# Purpose:
+# Install session-manager-plugin so `aws ssm start-session` works.
+#
+# Rationale:
+# - Not packaged by Fedora or Ubuntu; AWS ships its own rpm/deb
+#
+# Invariants:
+# - Skips install when the plugin is already present (re-runs are no-ops)
+
+---
+- name: Ensure facts are gathered
+  ansible.builtin.setup:
+
+- name: Resolve Session Manager plugin architecture
+  ansible.builtin.set_fact:
+    ssm_plugin_arch: "{{ ssm_plugin_arch_map[ansible_facts['architecture']] | default('64bit') }}"
+
+- name: Check for existing Session Manager plugin
+  ansible.builtin.stat:
+    path: /usr/local/bin/session-manager-plugin
+  register: ssm_plugin_bin
+
+- name: Install Session Manager plugin (Fedora/RHEL)
+  ansible.builtin.dnf:
+    name: "{{ ssm_plugin_base_url }}/linux_{{ ssm_plugin_arch }}/session-manager-plugin.rpm"
+    state: present
+    # AWS signs this rpm with a key that is not in the distro keyring
+    disable_gpg_check: true
+  when:
+    - ansible_facts['os_family'] == "RedHat"
+    - not ssm_plugin_bin.stat.exists
+
+- name: Install Session Manager plugin (Debian/Ubuntu/WSL)
+  ansible.builtin.apt:
+    deb: "{{ ssm_plugin_base_url }}/ubuntu_{{ ssm_plugin_arch }}/session-manager-plugin.deb"
+  when:
+    - ansible_facts['os_family'] == "Debian"
+    - not ssm_plugin_bin.stat.exists
+
+- name: Verify Session Manager plugin installation
+  ansible.builtin.command: session-manager-plugin --version
+  register: ssm_plugin_version
+  changed_when: false
+  check_mode: false
+
+- name: Show Session Manager plugin version
+  ansible.builtin.debug:
+    msg: "Session Manager plugin installed: {{ ssm_plugin_version.stdout }}"

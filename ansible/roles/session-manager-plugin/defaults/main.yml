@@ -1,0 +1,6 @@
+ssm_plugin_base_url: "https://s3.amazonaws.com/session-manager-downloads/plugin/latest"
+
+# ansible architecture -> AWS download path segment
+ssm_plugin_arch_map:
+  x86_64: 64bit
+  aarch64: arm64

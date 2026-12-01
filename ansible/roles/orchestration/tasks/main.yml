@@ -23,6 +23,14 @@
   include_role:
     name: aws-cli
 
+- name: Install AWS Session Manager plugin
+  include_role:
+    name: session-manager-plugin
+
+- name: Install jq
+  include_role:
+    name: jq
+
 - name: Install Go
   include_role:
     name: go

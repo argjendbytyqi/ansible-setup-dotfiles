@@ -29,6 +29,8 @@ developer tools where version drift causes operational issues.
 - Docker
 - Terraform
 - AWS CLI (v2)
+- AWS Session Manager plugin
+- jq
 - Go
 - Node.js
 - kubectl
