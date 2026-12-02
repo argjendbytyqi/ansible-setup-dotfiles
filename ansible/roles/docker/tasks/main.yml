@@ -84,10 +84,13 @@
     state: started
     enabled: true
   become: true
+  # WSL without systemd, or a container: nothing to start
+  when: ansible_facts['service_mgr'] == "systemd"
 
+# The play runs as root, so user_id is "root"; SUDO_USER is the real user.
 - name: Add user to docker group
   ansible.builtin.user:
-    name: "{{ ansible_facts['user_id'] }}"
+    name: "{{ ansible_facts['env'].get('SUDO_USER') or ansible_facts['user_id'] }}"
     groups: docker
     append: true
   become: true

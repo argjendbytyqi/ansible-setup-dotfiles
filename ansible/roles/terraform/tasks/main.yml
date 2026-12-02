@@ -1,6 +1,14 @@
-- include_role:
+# Terraform publishes binaries on releases.hashicorp.com, not as GitHub
+# release assets; GitHub is only used to find the latest tag.
+
+---
+- name: Install Terraform
+  include_role:
     name: github_binary
   vars:
     tool_name: terraform
     tool_repo: hashicorp/terraform
     tool_binary: terraform
+    tool_url_template: "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_linux_{arch}.zip"
+    tool_archive: true
+    tool_archive_bin_path: terraform

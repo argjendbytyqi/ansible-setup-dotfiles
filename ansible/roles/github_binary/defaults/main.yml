@@ -1,14 +1,27 @@
 tool_name: ""
-tool_repo: ""
+tool_repo: ""          # GitHub repo, used to discover the latest release tag
 tool_binary: ""
-tool_version: ""
+tool_version: ""       # release tag (e.g. v1.2.3); empty = latest GitHub release
 
 tool_install_path: /usr/local/bin
 
-# IMPORTANT defaults
-tool_archive: false
+# Placeholders, replaced after the version is known. Single braces on
+# purpose: Ansible would try to evaluate {{ arch }} itself and fail.
+#   {tag}      release tag as published, e.g. v1.14.0
+#   {version}  tag without a leading "v", e.g. 1.14.0
+#   {arch}     amd64 / arm64
+#
+# tool_url_template: full download URL, for tools that do not publish
+#   binaries on GitHub (Helm, Terraform). Takes precedence when set.
+# tool_asset_template: GitHub release asset name; the URL is then
+#   https://github.com/<tool_repo>/releases/download/{tag}/<asset>.
+#   Empty = "<tool_binary>_linux_{arch}" (raw binary).
+tool_url_template: ""
 tool_asset_template: ""
-tool_archive_bin_path: ""
+
+# Archive handling (.tar.gz or .zip)
+tool_archive: false
+tool_archive_bin_path: ""   # path of the binary inside the archive; placeholders allowed
 
 tool_arch_map:
   x86_64: amd64

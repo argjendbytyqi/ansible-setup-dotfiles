@@ -1,6 +1,14 @@
-- include_role:
+# Helm publishes binaries on get.helm.sh, not as GitHub release assets;
+# GitHub is only used to find the latest tag.
+
+---
+- name: Install Helm
+  include_role:
     name: github_binary
   vars:
     tool_name: helm
     tool_repo: helm/helm
     tool_binary: helm
+    tool_url_template: "https://get.helm.sh/helm-{tag}-linux-{arch}.tar.gz"
+    tool_archive: true
+    tool_archive_bin_path: "linux-{arch}/helm"

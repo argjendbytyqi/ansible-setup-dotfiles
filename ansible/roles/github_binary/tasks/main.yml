@@ -1,5 +1,11 @@
 # We install CLI tools directly from upstream releases to avoid
 # version drift across Fedora, Ubuntu, and WSL.
+#
+# Invariants:
+# - Installed when {{ tool_install_path }}/{{ tool_binary }} is missing,
+#   skipped otherwise (checked by path, not PATH: root's sudo PATH on
+#   Fedora does not include /usr/local/bin)
+# - Version comes from the latest GitHub release unless tool_version is set
 
 ---
 - name: Ensure facts are gathered
@@ -10,14 +16,13 @@
     tool_arch: "{{ tool_arch_map[ansible_facts['architecture']] | default('amd64') }}"
 
 - name: Check if {{ tool_name }} already installed
-  ansible.builtin.command: "command -v {{ tool_binary }}"
+  ansible.builtin.stat:
+    path: "{{ tool_install_path }}/{{ tool_binary }}"
   register: tool_bin
-  changed_when: false
-  failed_when: false
 
 - name: Decide if install is needed
   ansible.builtin.set_fact:
-    install_needed: "{{ tool_bin.rc != 0 }}"
+    install_needed: "{{ not tool_bin.stat.exists }}"
 
 - name: Skip {{ tool_name }} install (already present)
   ansible.builtin.debug:
@@ -33,68 +38,61 @@
     - install_needed
     - tool_version | length == 0
 
-- name: Set effective version
+- name: Resolve version, download URL and archive path
   ansible.builtin.set_fact:
-    tool_version_effective: "{{ tool_version if tool_version | length > 0 else gh_release.json.tag_name }}"
+    tool_tag: "{{ _tag }}"
+    tool_url_effective: "{{ _url | replace('{tag}', _tag) | replace('{version}', _ver) | replace('{arch}', tool_arch) }}"
+    tool_archive_bin_effective: "{{ tool_archive_bin_path | replace('{tag}', _tag) | replace('{version}', _ver) | replace('{arch}', tool_arch) }}"
+  vars:
+    _tag: "{{ tool_version if tool_version | length > 0 else gh_release.json.tag_name }}"
+    _ver: "{{ _tag | regex_replace('^v', '') }}"
+    _asset: "{{ tool_asset_template if tool_asset_template | length > 0 else tool_binary ~ '_linux_{arch}' }}"
+    _url: "{{ tool_url_template if tool_url_template | length > 0 else 'https://github.com/' ~ tool_repo ~ '/releases/download/{tag}/' ~ _asset }}"
   when: install_needed
 
-- name: Set asset name (archive)
-  ansible.builtin.set_fact:
-    tool_asset_effective: "{{ tool_asset_template | replace('{{arch}}', tool_arch) }}"
+- name: Ensure archive tools are present
+  ansible.builtin.package:
+    name: [tar, gzip, unzip]
+    state: present
+  become: true
   when:
     - install_needed
     - tool_archive | bool
 
-- name: Set asset name (raw binary)
-  ansible.builtin.set_fact:
-    tool_asset_effective: "{{ tool_binary }}_linux_{{ tool_arch }}"
-  when:
-    - install_needed
-    - not tool_archive | bool
+- name: Create temp directory for {{ tool_name }}
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: "-{{ tool_name }}"
+  register: tool_tmp
+  when: install_needed
 
-- name: Download {{ tool_name }}
+- name: Download {{ tool_name }} {{ tool_tag | default('') }}
   ansible.builtin.get_url:
-    url: "https://github.com/{{ tool_repo }}/releases/download/{{ tool_version_effective }}/{{ tool_asset_effective }}"
-    dest: "/tmp/{{ tool_asset_effective }}"
+    url: "{{ tool_url_effective }}"
+    dest: "{{ tool_tmp.path }}/{{ tool_url_effective | basename }}"
     mode: "0644"
   when: install_needed
 
 - name: Extract {{ tool_name }} archive
   ansible.builtin.unarchive:
-    src: "/tmp/{{ tool_asset_effective }}"
-    dest: "/tmp/{{ tool_name }}"
+    src: "{{ tool_tmp.path }}/{{ tool_url_effective | basename }}"
+    dest: "{{ tool_tmp.path }}"
     remote_src: true
   when:
     - install_needed
     - tool_archive | bool
 
-- name: Install {{ tool_name }} binary from archive
+- name: Install {{ tool_name }} binary
   ansible.builtin.copy:
-    src: "/tmp/{{ tool_name }}/{{ tool_archive_bin_path }}"
+    src: "{{ tool_tmp.path }}/{{ tool_archive_bin_effective if tool_archive | bool else tool_url_effective | basename }}"
     dest: "{{ tool_install_path }}/{{ tool_binary }}"
     mode: "0755"
     remote_src: true
   become: true
-  when:
-    - install_needed
-    - tool_archive | bool
-
-- name: Install {{ tool_name }} raw binary
-  ansible.builtin.copy:
-    src: "/tmp/{{ tool_asset_effective }}"
-    dest: "{{ tool_install_path }}/{{ tool_binary }}"
-    mode: "0755"
-    remote_src: true
-  become: true
-  when:
-    - install_needed
-    - not tool_archive | bool
+  when: install_needed
 
 - name: Cleanup {{ tool_name }} temp files
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ tool_tmp.path }}"
     state: absent
-  loop:
-    - "/tmp/{{ tool_asset_effective }}"
-    - "/tmp/{{ tool_name }}"
   when: install_needed
